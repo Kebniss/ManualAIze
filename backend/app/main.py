@@ -10,12 +10,21 @@ from .schemas import InvokeRequest
 from langchain_core.messages import HumanMessage
 import uvicorn
 import logging
+import os
 
 logging.basicConfig(level=logging.INFO)
 logger = logging.getLogger(__name__)
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    # Debug environment variables
+    print("=== Environment Variables Debug ===")
+    print(f"OPENAI_API_KEY exists: {'OPENAI_API_KEY' in os.environ}")
+    print(f"OPENAI_API_KEY length: {len(os.environ.get('OPENAI_API_KEY', ''))}")
+    print(f"COHERE_API_KEY exists: {'COHERE_API_KEY' in os.environ}")
+    print(f"TAVILY_API_KEY exists: {'TAVILY_API_KEY' in os.environ}")
+    print("==================================")
+    
     # Load the graph on startup
     print("Loading graph...")
     app.state.graph = create_graph()
