@@ -49,7 +49,7 @@ async def stream_generator(graph, input_message: str):
         config={"recursion_limit": 100},
     ):
         # We only want to stream the final output from the writer node
-        if "Writer" in chunk:
+        if "Writer" in chunk and "messages" in chunk["Writer"]:
             delta = chunk["Writer"]["messages"][-1].content
             if delta:
                 # Stream each delta as it arrives (like the reference app)

@@ -184,6 +184,10 @@ def writer_node(state: AgentState) -> AgentState:
     else:
         source_info = "I don't have enough information to answer your question."
     
+    # Simple approach: if we have manual context, try to write an answer
+    # The router will decide if we need to search based on the result
+    
+    # If we have enough information or already have search results, write the answer
     writer_prompt = ChatPromptTemplate.from_messages(
         [
             ("system", "You are a writer. Use the provided context to answer the user's question clearly and accurately."
@@ -217,11 +221,21 @@ def writer_node(state: AgentState) -> AgentState:
     else:
         content = str(result)
     
+    # Check if the response indicates we need more information
+    needs_more_info = any(phrase in content.lower() for phrase in [
+        "i am not able to help",
+        "i don't have enough information",
+        "i cannot provide",
+        "unable to answer",
+        "insufficient information"
+    ])
+    
     return {
         "messages": [
             HumanMessage(content="Writer agent responding:"),
             AIMessage(content=content, name="Writer")
-        ]
+        ],
+        "should_continue": needs_more_info  # Continue if we need more info
     }
 
 def router_node(state: AgentState, members) -> AgentState:
@@ -231,6 +245,21 @@ def router_node(state: AgentState, members) -> AgentState:
     print(f"=== ROUTER DECISION - ITERATION {iteration} ===")
     print(f"Should continue from writer: {should_continue}")
     print(f"Current iteration: {iteration}")
+    
+    # Check if we have retrieved documents
+    has_retrieved_docs = any(
+        isinstance(msg, AIMessage) and msg.name == "Retrieval" 
+        for msg in state["messages"]
+    )
+    
+    # Check if we already have search results
+    has_search_results = any(
+        isinstance(msg, AIMessage) and msg.name == "Search" 
+        for msg in state["messages"]
+    )
+    
+    print(f"Has retrieved documents: {has_retrieved_docs}")
+    print(f"Has search results: {has_search_results}")
     
     # Force stop at iteration 3
     if iteration >= 3:
@@ -242,7 +271,21 @@ def router_node(state: AgentState, members) -> AgentState:
         print("=== WRITER ASSESSMENT: STOP - RESPONSE COMPLETE ===")
         return {"next": "Writer"}
     
-    print("=== CONTINUING TO SEARCH ===")
+    # Simple routing logic:
+    # 1. If we have retrieved docs but no search results, go to writer first
+    # 2. If we have search results, go to writer for final answer
+    # 3. If we somehow don't have retrieved docs, go to search
+    
+    if has_retrieved_docs and not has_search_results:
+        print("=== HAVE RETRIEVED DOCS, GOING TO WRITER FIRST ===")
+        return {"next": "Writer"}
+    
+    if has_search_results:
+        print("=== HAVE SEARCH RESULTS, GOING TO WRITER ===")
+        return {"next": "Writer"}
+    
+    # If we somehow don't have retrieved docs, go to search
+    print("=== NO RETRIEVED DOCS, GOING TO SEARCH ===")
     return {"next": "Search"}
 
 def manage_context(state: AgentState) -> AgentState:
